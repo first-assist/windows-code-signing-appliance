@@ -69,15 +69,30 @@ public sealed class GatewayWorkerNotifierTests
 
         using CancellationTokenSource timeout = new(
             TimeSpan.FromSeconds(10));
-        using (NamedPipeClientStream legacyClient = new(
+        // The DACL grants only the notifier's rights, so a client asking for
+        // a right outside them is refused. Use the read right: on Windows
+        // build 26100 (hosted windows-2025) a client open that also asks for
+        // the pipe-creation right (FILE_APPEND_DATA) connected under this
+        // same DACL, so that right is not a reliable probe of client opens.
+        using (NamedPipeClientStream deniedClient = new(
                    ".",
                    GatewayWorkerNotifier.PipeName,
-                   PipeDirection.Out,
+                   GatewayWorkerNotifier.ClientAccessRights
+                       | PipeAccessRights.ReadData,
                    PipeOptions.Asynchronous,
-                   TokenImpersonationLevel.Anonymous))
+                   TokenImpersonationLevel.Anonymous,
+                   HandleInheritability.None))
         {
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(
-                () => legacyClient.ConnectAsync(timeout.Token));
+            Exception? refusal = await Record.ExceptionAsync(
+                () => deniedClient.ConnectAsync(timeout.Token));
+            Assert.True(
+                refusal is UnauthorizedAccessException,
+                $"A client requesting ReadData was not refused "
+                    + $"({refusal?.GetType().Name ?? "connected"}); DACL "
+                    + server.GetAccessControl()
+                        .GetSecurityDescriptorSddlForm(
+                            AccessControlSections.Access
+                                | AccessControlSections.Owner));
         }
 
         Guid requestId = Guid.NewGuid();

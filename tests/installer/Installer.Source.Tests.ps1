@@ -1776,30 +1776,30 @@ foreach ($localGroupRemovalContract in @(
         '-Member $matches[0] -Confirm:$false',
         'Remove-ArtifactSigningLocalGroupMemberBySid')) {
     Assert-True `
-        -Condition $installerSource.Contains(
+        -Condition ($installerSource.IndexOf(
             $localGroupRemovalContract,
-            [StringComparison]::Ordinal) `
+            [StringComparison]::Ordinal) -ge 0) `
         -Message "Missing resolved local-principal removal contract: $localGroupRemovalContract"
 }
 Assert-True `
-    -Condition (-not $installerSource.Contains(
+    -Condition (-not ($installerSource.IndexOf(
         '-Member $serviceSid -Confirm:$false',
-        [StringComparison]::Ordinal)) `
+        [StringComparison]::Ordinal) -ge 0)) `
     -Message 'A raw SecurityIdentifier is still passed to Remove-LocalGroupMember.'
 foreach ($localGroupAdditionContract in @(
         'function Add-ArtifactSigningLocalGroupMemberBySid',
         '$Sid.Translate([Security.Principal.NTAccount])',
         'Add-ArtifactSigningLocalGroupMemberBySid')) {
     Assert-True `
-        -Condition $installerSource.Contains(
+        -Condition ($installerSource.IndexOf(
             $localGroupAdditionContract,
-            [StringComparison]::Ordinal) `
+            [StringComparison]::Ordinal) -ge 0) `
         -Message "Missing translated local-principal addition contract: $localGroupAdditionContract"
 }
 Assert-True `
-    -Condition (-not $installerSource.Contains(
+    -Condition (-not ($installerSource.IndexOf(
         'Add-LocalGroupMember -Group $group -Member $WorkerSid',
-        [StringComparison]::Ordinal)) `
+        [StringComparison]::Ordinal) -ge 0)) `
     -Message 'A raw SecurityIdentifier is still passed to Add-LocalGroupMember.'
 Assert-True `
     -Condition $installSource.Contains(

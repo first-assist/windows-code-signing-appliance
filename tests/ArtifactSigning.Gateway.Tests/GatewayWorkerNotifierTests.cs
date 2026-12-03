@@ -28,6 +28,9 @@ public sealed class GatewayWorkerNotifierTests
         Assert.False(
             GatewayWorkerNotifier.ClientAccessRights.HasFlag(
                 PipeAccessRights.ReadData));
+        Assert.False(
+            GatewayWorkerNotifier.ClientAccessRights.HasFlag(
+                PipeAccessRights.ReadExtendedAttributes));
         Assert.True(
             GatewayWorkerNotifier.ClientAccessRights.HasFlag(
                 PipeAccessRights.ReadAttributes));
@@ -45,6 +48,9 @@ public sealed class GatewayWorkerNotifierTests
             WindowsIdentity.GetCurrent().User
             ?? throw new InvalidOperationException(
                 "The current Windows identity has no SID.");
+        const PipeAccessRights probedRights =
+            GatewayWorkerNotifier.ClientAccessRights
+            | PipeAccessRights.ReadExtendedAttributes;
         PipeSecurity creationSecurity = CreateProtectedSecurity(
             currentSid,
             PipeAccessRights.FullControl);
@@ -63,21 +69,55 @@ public sealed class GatewayWorkerNotifierTests
                 creationSecurity,
                 HandleInheritability.None,
                 PipeAccessRights.ChangePermissions);
-        server.SetAccessControl(CreateProtectedSecurity(
-            currentSid,
-            GatewayWorkerNotifier.ClientAccessRights));
 
         using CancellationTokenSource timeout = new(
             TimeSpan.FromSeconds(10));
-        using (NamedPipeClientStream legacyClient = new(
+
+        // Positive control on the same PipeDirection.In server: prove the
+        // pipe direction permits ReadExtendedAttributes when the DACL grants it.
+        server.SetAccessControl(CreateProtectedSecurity(
+            currentSid,
+            probedRights));
+        using (NamedPipeClientStream controlClient = new(
                    ".",
                    GatewayWorkerNotifier.PipeName,
-                   PipeDirection.Out,
+                   probedRights,
                    PipeOptions.Asynchronous,
-                   TokenImpersonationLevel.Anonymous))
+                   TokenImpersonationLevel.Anonymous,
+                   HandleInheritability.None))
         {
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(
-                () => legacyClient.ConnectAsync(timeout.Token));
+            Task controlAccept =
+                server.WaitForConnectionAsync(timeout.Token);
+            await controlClient.ConnectAsync(timeout.Token);
+            await controlAccept.ConfigureAwait(true);
+        }
+
+        server.Disconnect();
+
+        // Narrow the DACL on the same PipeDirection.In server to only the
+        // notifier's rights (omitting ReadExtendedAttributes) and verify the
+        // identical client request is now refused by the DACL.
+        server.SetAccessControl(CreateProtectedSecurity(
+            currentSid,
+            GatewayWorkerNotifier.ClientAccessRights));
+        using (NamedPipeClientStream deniedClient = new(
+                   ".",
+                   GatewayWorkerNotifier.PipeName,
+                   probedRights,
+                   PipeOptions.Asynchronous,
+                   TokenImpersonationLevel.Anonymous,
+                   HandleInheritability.None))
+        {
+            Exception? refusal = await Record.ExceptionAsync(
+                () => deniedClient.ConnectAsync(timeout.Token));
+            Assert.True(
+                refusal is UnauthorizedAccessException,
+                $"A client requesting ReadExtendedAttributes was not refused "
+                    + $"({refusal?.GetType().Name ?? "connected"}); DACL "
+                    + server.GetAccessControl()
+                        .GetSecurityDescriptorSddlForm(
+                            AccessControlSections.Access
+                                | AccessControlSections.Owner));
         }
 
         Guid requestId = Guid.NewGuid();

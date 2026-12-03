@@ -484,7 +484,7 @@
       "artifactsigning.protocol": {
         "type": "Project",
         "dependencies": {
-          "System.Security.Cryptography.Pkcs": "[10.0.10, )"
+          "System.Security.Cryptography.Pkcs": "[10.0.15, )"
         }
       },
       "artifactsigning.testprofile": {
@@ -496,7 +496,7 @@
       "artifactsigning.windows": {
         "type": "Project",
         "dependencies": {
-          "System.Security.Cryptography.Pkcs": "[10.0.10, )"
+          "System.Security.Cryptography.Pkcs": "[10.0.15, )"
         }
       },
       "artifactsigning.worker": {
@@ -507,7 +507,7 @@
           "ArtifactSigning.Windows": "[0.7.2, )",
           "Microsoft.Data.Sqlite": "[10.0.10, )",
           "Microsoft.Extensions.Hosting.WindowsServices": "[10.0.10, )",
-          "System.Security.Cryptography.Pkcs": "[10.0.10, )"
+          "System.Security.Cryptography.Pkcs": "[10.0.15, )"
         }
       },
       "Microsoft.Data.Sqlite": {
@@ -544,9 +544,9 @@
       },
       "System.Security.Cryptography.Pkcs": {
         "type": "CentralTransitive",
-        "requested": "[10.0.10, )",
-        "resolved": "10.0.10",
-        "contentHash": "KG8t5RHczdgB3IWvRndpI0nE1DSo7ikDYSDbITxfgRFyIvnYiKzuPjaZOsPnwFQ1aOGUl9sEulJul9wlHLEUoA=="
+        "requested": "[10.0.15, )",
+        "resolved": "10.0.15",
+        "contentHash": "4jEv/lXDuQkh60lPU3hlwASErXdv1ZMKmsxVuBfZWiVKT5Q2QGo58kTa6rN519+PU+m4Hsj1m3yT8fN+Xw0XZw=="
       }
     }
   }

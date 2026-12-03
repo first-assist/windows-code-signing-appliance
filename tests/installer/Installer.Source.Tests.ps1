@@ -751,9 +751,19 @@ if ([IO.Path]::DirectorySeparatorChar -eq '\') {
                 $controlStateRoot,
                 (Join-Path $controlStateInstallRoot 'Gateway'),
                 (Join-Path $controlStateInstallRoot 'Worker'),
-                (Join-Path $controlStateInstallRoot 'Installer'))) {
+                (Join-Path $controlStateInstallRoot 'Installer'),
+                (Join-Path $controlStatePackageRoot 'profiles'))) {
             [IO.Directory]::CreateDirectory($directory) | Out-Null
         }
+        $controlStateProfileSetSha256 = 'e' * 64
+        [IO.File]::WriteAllText(
+            (Join-Path $controlStatePackageRoot 'profiles/profile-set.lock'),
+            ("Format=ArtifactSigningProfileSetLockV1`n" +
+            "AbiVersion=1`n" +
+            "PackageSetSha256=$controlStateProfileSetSha256`n" +
+            "Package=Example.Profile|1.0.0|$('a' * 64)|$('b' * 64)|$('c' * 64)`n" +
+            "Profile=Example.Profile|ExampleEndpointBundleV1|2|$('d' * 64)`n"),
+            [Text.Encoding]::ASCII)
         $controlStateSourceDeployment = Join-Path `
             $controlStatePackageRoot 'deployment.txt'
         [IO.File]::WriteAllText(
@@ -776,6 +786,8 @@ if ([IO.Path]::DirectorySeparatorChar -eq '\') {
                 'installed-deployment.txt'
             InstalledReleaseDigest = Join-Path $controlStateRoot `
                 'installed-release.sha256'
+            InstalledProfileSetLock = Join-Path $controlStateRoot `
+                'installed-profile-set.lock'
         }
         [IO.File]::WriteAllText(
             $controlStatePaths.InstalledDeployment,
@@ -783,10 +795,22 @@ if ([IO.Path]::DirectorySeparatorChar -eq '\') {
         (Get-Item `
             -LiteralPath $controlStatePaths.InstalledDeployment -Force).
             IsReadOnly = $true
+        # The control state and the rollback-state transitions below are
+        # admin-only; the transitions verify them through the mocked Get-Acl.
+        $script:aclTestDescriptor = New-TestAclDescriptor `
+            -Rules @(
+                (New-TestAclRule -Sid $builtIn.System),
+                (New-TestAclRule -Sid $builtIn.Administrators)) `
+            -Owner $builtIn.System
         Write-ArtifactSigningInstalledControlState `
             -Paths $controlStatePaths `
             -PackageRoot $controlStatePackageRoot `
-            -ExpectedInventorySha256 ('1' * 64)
+            -ExpectedInventorySha256 ('1' * 64) `
+            -Deployment ([pscustomobject]@{
+                Values = [pscustomobject]@{
+                    ProfileSetSha256 = $controlStateProfileSetSha256
+                }
+            })
         Assert-True `
             -Condition (
                 [IO.File]::ReadAllText(
@@ -1752,30 +1776,30 @@ foreach ($localGroupRemovalContract in @(
         '-Member $matches[0] -Confirm:$false',
         'Remove-ArtifactSigningLocalGroupMemberBySid')) {
     Assert-True `
-        -Condition $installerSource.Contains(
+        -Condition ($installerSource.IndexOf(
             $localGroupRemovalContract,
-            [StringComparison]::Ordinal) `
+            [StringComparison]::Ordinal) -ge 0) `
         -Message "Missing resolved local-principal removal contract: $localGroupRemovalContract"
 }
 Assert-True `
-    -Condition (-not $installerSource.Contains(
+    -Condition (-not ($installerSource.IndexOf(
         '-Member $serviceSid -Confirm:$false',
-        [StringComparison]::Ordinal)) `
+        [StringComparison]::Ordinal) -ge 0)) `
     -Message 'A raw SecurityIdentifier is still passed to Remove-LocalGroupMember.'
 foreach ($localGroupAdditionContract in @(
         'function Add-ArtifactSigningLocalGroupMemberBySid',
         '$Sid.Translate([Security.Principal.NTAccount])',
         'Add-ArtifactSigningLocalGroupMemberBySid')) {
     Assert-True `
-        -Condition $installerSource.Contains(
+        -Condition ($installerSource.IndexOf(
             $localGroupAdditionContract,
-            [StringComparison]::Ordinal) `
+            [StringComparison]::Ordinal) -ge 0) `
         -Message "Missing translated local-principal addition contract: $localGroupAdditionContract"
 }
 Assert-True `
-    -Condition (-not $installerSource.Contains(
+    -Condition (-not ($installerSource.IndexOf(
         'Add-LocalGroupMember -Group $group -Member $WorkerSid',
-        [StringComparison]::Ordinal)) `
+        [StringComparison]::Ordinal) -ge 0)) `
     -Message 'A raw SecurityIdentifier is still passed to Add-LocalGroupMember.'
 Assert-True `
     -Condition $installSource.Contains(
